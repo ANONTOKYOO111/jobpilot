@@ -25,3 +25,10 @@ class JobRead(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class JobListResponse(BaseModel):
+    items: list[JobRead]
+    total: int
+    offset: int
+    limit: int

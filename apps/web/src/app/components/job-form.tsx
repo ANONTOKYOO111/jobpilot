@@ -13,15 +13,9 @@ import {
   Save,
 } from "lucide-react";
 import { FormEvent, KeyboardEvent, useState } from "react";
+import Link from "next/link";
 
-type Job = {
-  id: string;
-  title: string;
-  company: string | null;
-  description: string;
-  source_url: string | null;
-  created_at: string;
-};
+import type { Job } from "@/lib/jobs-api";
 
 type SubmissionState =
   | { status: "idle" }
@@ -239,7 +233,9 @@ export function JobForm() {
               rows={13}
               placeholder="粘贴完整的岗位职责、任职要求和加分项"
               className="min-h-[280px] w-full resize-y rounded-md border border-[#cfd4da] bg-white px-3.5 py-3 text-sm leading-6 text-[#25282d] outline-none transition-colors placeholder:text-[#9aa1aa] focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15"
-              onChange={(event) => setDescriptionLength(event.target.value.length)}
+              onChange={(event) =>
+                setDescriptionLength(event.target.value.length)
+              }
               onKeyDown={handleDescriptionKeyDown}
             />
           </label>
@@ -247,7 +243,13 @@ export function JobForm() {
 
         <div className="flex min-h-16 flex-col-reverse gap-3 border-t border-[#e6e9ed] bg-[#fafbfc] px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p className="text-xs text-[#69707a]" aria-live="polite">
-            {submission.status === "error" ? submission.message : "状态：待保存"}
+            {submission.status === "error"
+              ? submission.message
+              : submission.status === "success"
+                ? "状态：已保存"
+                : isSubmitting
+                  ? "状态：保存中"
+                  : "状态：待保存"}
           </p>
           <button
             type="submit"
@@ -255,7 +257,10 @@ export function JobForm() {
             className="inline-flex h-10 min-w-32 items-center justify-center gap-2 rounded-md bg-[#17191c] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#30343a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb] disabled:cursor-not-allowed disabled:bg-[#858b94]"
           >
             {isSubmitting ? (
-              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+              <LoaderCircle
+                aria-hidden="true"
+                className="size-4 animate-spin"
+              />
             ) : (
               <Save aria-hidden="true" className="size-4" />
             )}
@@ -264,7 +269,10 @@ export function JobForm() {
         </div>
       </form>
 
-      <aside className="rounded-lg border border-[#dfe3e8] bg-white" aria-live="polite">
+      <aside
+        className="rounded-lg border border-[#dfe3e8] bg-white"
+        aria-live="polite"
+      >
         <div className="flex h-14 items-center gap-2.5 border-b border-[#e6e9ed] px-5">
           <CheckCircle2 aria-hidden="true" className="size-4 text-[#4e555f]" />
           <h2 className="text-sm font-semibold text-[#25282d]">保存状态</h2>
@@ -279,14 +287,26 @@ export function JobForm() {
               已保存至数据库
             </div>
 
+            {/* 用服务端返回的 ID 打开详情，刷新时仍能从数据库重新读取。 */}
+            <Link
+              href={`/jobs/${submission.job.id}`}
+              className="mb-5 inline-flex rounded-md bg-[#17191c] px-4 py-2 text-sm font-medium text-white hover:bg-[#30343a]"
+            >
+              查看岗位详情
+            </Link>
+
             <dl className="divide-y divide-[#eceff2] border-y border-[#eceff2] text-sm">
               <div className="py-3">
                 <dt className="mb-1 text-xs text-[#7b828c]">岗位</dt>
-                <dd className="font-medium text-[#25282d]">{submission.job.title}</dd>
+                <dd className="font-medium text-[#25282d]">
+                  {submission.job.title}
+                </dd>
               </div>
               <div className="py-3">
                 <dt className="mb-1 text-xs text-[#7b828c]">公司</dt>
-                <dd className="text-[#363a40]">{submission.job.company || "未填写"}</dd>
+                <dd className="text-[#363a40]">
+                  {submission.job.company || "未填写"}
+                </dd>
               </div>
               <div className="py-3">
                 <dt className="mb-1 text-xs text-[#7b828c]">保存时间</dt>
@@ -315,7 +335,10 @@ export function JobForm() {
                   onClick={() => copyJobId(submission.job.id)}
                 >
                   {copied ? (
-                    <Check aria-hidden="true" className="size-3.5 text-[#16794a]" />
+                    <Check
+                      aria-hidden="true"
+                      className="size-3.5 text-[#16794a]"
+                    />
                   ) : (
                     <Copy aria-hidden="true" className="size-3.5" />
                   )}
@@ -326,19 +349,30 @@ export function JobForm() {
         ) : submission.status === "error" ? (
           <div className="p-5">
             <div className="flex items-start gap-3 rounded-md border border-[#efd3cf] bg-[#fff7f5] p-4 text-sm text-[#9d3028]">
-              <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              <AlertCircle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
               <p className="leading-5">{submission.message}</p>
             </div>
           </div>
         ) : (
           <div className="flex min-h-52 flex-col items-center justify-center px-6 py-10 text-center">
             {submission.status === "submitting" ? (
-              <LoaderCircle aria-hidden="true" className="mb-4 size-6 animate-spin text-[#2563eb]" />
+              <LoaderCircle
+                aria-hidden="true"
+                className="mb-4 size-6 animate-spin text-[#2563eb]"
+              />
             ) : (
-              <FileText aria-hidden="true" className="mb-4 size-7 text-[#a0a7b0]" />
+              <FileText
+                aria-hidden="true"
+                className="mb-4 size-7 text-[#a0a7b0]"
+              />
             )}
             <p className="text-sm font-medium text-[#4e555f]">
-              {submission.status === "submitting" ? "正在写入数据库" : "暂无保存记录"}
+              {submission.status === "submitting"
+                ? "正在写入数据库"
+                : "暂无保存记录"}
             </p>
           </div>
         )}
