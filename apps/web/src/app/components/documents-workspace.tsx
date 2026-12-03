@@ -9,6 +9,7 @@ import { uploadDocument, type DocumentListResponse } from "@/lib/documents-api";
 import { formatJobDate } from "@/lib/jobs-api";
 import { DocumentPreview } from "./document-preview";
 import { LoadingState, RequestError } from "./request-state";
+import { DocumentQA } from "./document-qa";
 
 const PAGE_SIZE = 10;
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -205,7 +206,10 @@ export function DocumentsWorkspace() {
       </div>
 
       {selectedId ? (
-        <DocumentPreview key={selectedId} documentId={selectedId} />
+        <div key={selectedId} className="min-w-0 space-y-6">
+          <DocumentQA documentId={selectedId} />
+          <DocumentPreview documentId={selectedId} />
+        </div>
       ) : (
         <section
           aria-label="文本预览"

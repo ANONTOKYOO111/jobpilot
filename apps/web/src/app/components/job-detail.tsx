@@ -8,6 +8,7 @@ import { useApiData } from "@/hooks/use-api-data";
 import { ApiError, formatJobDate, type Job } from "@/lib/jobs-api";
 import { LoadingState, RequestError } from "./request-state";
 import { JobAnalysisPanel } from "./job-analysis";
+import { JobAssessmentPanel } from "./job-assessment";
 
 export function JobDetail() {
   // [id] 文件夹对应 URL 中的岗位编号，例如 /jobs/e778ae27-...。
@@ -70,6 +71,10 @@ export function JobDetail() {
               )}
             </header>
             <JobAnalysisPanel key={state.data.id} jobId={state.data.id} />
+            <JobAssessmentPanel
+              key={`assessment-${state.data.id}`}
+              jobId={state.data.id}
+            />
             <section className="p-5 sm:p-8" aria-label="完整岗位描述">
               <h2 className="mb-4 text-sm font-semibold">岗位描述</h2>
               {/* 保留原始换行；直接渲染文本，避免将 JD 当作 HTML 执行。 */}
