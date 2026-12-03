@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.documents import router as documents_router
 from app.api.job_analyses import router as job_analyses_router
 from app.api.jobs import router as jobs_router
 from app.database import create_db_and_tables, engine
@@ -32,6 +33,7 @@ app.add_middleware(
 
 app.include_router(jobs_router)
 app.include_router(job_analyses_router)
+app.include_router(documents_router)
 
 
 @app.get("/health")

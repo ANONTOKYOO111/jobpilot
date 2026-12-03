@@ -7,13 +7,13 @@ export function WorkspaceShell({
   active,
   children,
 }: {
-  active: "new" | "jobs";
+  active: "new" | "jobs" | "documents";
   children: ReactNode;
 }) {
   return (
     <main className="min-h-screen bg-[#f4f6f8] text-[#17191c]">
       <header className="border-b border-[#dfe3e8] bg-white">
-        <div className="mx-auto flex min-h-16 max-w-[1180px] items-center justify-between gap-3 px-5 sm:px-8">
+        <div className="mx-auto flex min-h-16 max-w-[1180px] flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-8">
           <Link
             href="/jobs"
             className="flex shrink-0 items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-blue-600"
@@ -32,12 +32,13 @@ export function WorkspaceShell({
             {[
               { href: "/jobs", label: "岗位库", key: "jobs" },
               { href: "/", label: "录入岗位", key: "new" },
+              { href: "/documents", label: "资料库", key: "documents" },
             ].map((item) => (
               <Link
                 key={item.key}
                 href={item.href}
                 aria-current={active === item.key ? "page" : undefined}
-                className={`rounded-md px-3 py-2 font-medium focus-visible:outline-2 focus-visible:outline-blue-600 ${active === item.key ? "bg-[#edf1f5] text-[#17191c]" : "text-[#69707a] hover:bg-[#f4f6f8]"}`}
+                className={`rounded-md px-2 py-2 font-medium focus-visible:outline-2 focus-visible:outline-blue-600 sm:px-3 ${active === item.key ? "bg-[#edf1f5] text-[#17191c]" : "text-[#69707a] hover:bg-[#f4f6f8]"}`}
               >
                 {item.label}
               </Link>

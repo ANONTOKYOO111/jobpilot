@@ -1,13 +1,13 @@
 import { AlertCircle, LoaderCircle } from "lucide-react";
 
-export function LoadingState() {
+export function LoadingState({ label = "正在读取岗位…" }: { label?: string }) {
   return (
     <div
       role="status"
       className="flex items-center justify-center gap-2 p-12 text-sm text-[#69707a]"
     >
       <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-      正在读取岗位…
+      {label}
     </div>
   );
 }

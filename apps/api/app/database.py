@@ -25,6 +25,7 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 
 async def create_db_and_tables() -> None:
     # Import models before create_all so their metadata is registered.
+    from app.models.document import Document  # noqa: F401
     from app.models.job import Job  # noqa: F401
     from app.models.job_analysis import JobAnalysis  # noqa: F401
 

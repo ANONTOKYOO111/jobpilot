@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { ApiError, readApi } from "@/lib/jobs-api";
+import { ApiError, readApi } from "@/lib/api";
 
 type LoadState<T> =
   | { status: "loading" }
