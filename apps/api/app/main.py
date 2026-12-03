@@ -8,7 +8,7 @@ from app.api.documents import router as documents_router
 from app.api.job_analyses import router as job_analyses_router
 from app.api.jobs import router as jobs_router
 from app.database import create_db_and_tables, engine
-
+from app.api.retrieval import router as retrieval_router
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -34,7 +34,7 @@ app.add_middleware(
 app.include_router(jobs_router)
 app.include_router(job_analyses_router)
 app.include_router(documents_router)
-
+app.include_router(retrieval_router)
 
 @app.get("/health")
 async def health_check() -> dict[str, str]:

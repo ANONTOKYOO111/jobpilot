@@ -23,6 +23,13 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # Embedding 使用独立的服务和密钥。
+    dashscope_api_key: SecretStr = SecretStr("")
+    embedding_base_url: str = (
+        "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    )
+    embedding_model: str = "text-embedding-v3"
+
 
 @lru_cache
 def get_settings() -> Settings:
