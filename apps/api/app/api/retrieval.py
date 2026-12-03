@@ -10,6 +10,12 @@ from app.models.chunk_embedding import ChunkEmbedding
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.rag.embedding import embed_text
+from app.schemas.rag_answer import AnswerResponse
+from app.services.rag_answer import generate_answer
+
+
+
+
 from app.schemas.retrieval import (
     SearchHit,
     SearchRequest,
@@ -129,3 +135,39 @@ async def search_document(
             for chunk, chunk_distance in rows
         ],
     )
+
+
+
+@router.post("/answer", response_model=AnswerResponse)
+async def answer_document(
+    payload: SearchRequest,
+    session: SessionDependency,
+) -> AnswerResponse:
+    # 第一版直接复用同文件中已经验证过的检索函数。
+    search = await search_document(payload, session)
+
+    document = await session.get(
+        Document,
+        payload.document_id,
+    )
+
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="文档不存在",
+        )
+
+    # 文档开头通常包含用途说明。
+    # 一并提供，避免检索片段遗漏“合成测试资料”等声明。
+    document_note = document.text_content[:800]
+
+    try:
+        return await generate_answer(
+            search=search,
+            document_note=document_note,
+        )
+    except RuntimeError as error:
+        raise HTTPException(
+            status_code=502,
+            detail=str(error),
+        ) from None

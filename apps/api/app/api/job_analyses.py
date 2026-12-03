@@ -3,6 +3,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 
+
+from app.schemas.job_analysis import JobExtraction
+from app.schemas.job_requirement import JobRequirementsResponse
+from app.services.job_requirements import build_requirements
 from app.api.jobs import SessionDependency
 from app.models.job import Job
 from app.models.job_analysis import JobAnalysis
@@ -50,3 +54,40 @@ async def create_analysis(
     await session.commit()
     await session.refresh(analysis)
     return analysis
+
+
+
+@router.get(
+    "/{job_id}/requirements",
+    response_model=JobRequirementsResponse,
+)
+async def get_job_requirements(
+    job_id: uuid.UUID,
+    session: SessionDependency,
+) -> JobRequirementsResponse:
+    job = await session.get(Job, job_id)
+
+    if job is None:
+        raise HTTPException(
+            status_code=404,
+            detail="岗位不存在",
+        )
+
+    analysis = await session.get(JobAnalysis, job_id)
+
+    if analysis is None:
+        raise HTTPException(
+            status_code=409,
+            detail="请先在岗位详情页完成 AI 岗位解析",
+        )
+
+    # 数据库存的是 JSON，先恢复成经过校验的 Pydantic 对象。
+    extraction = JobExtraction.model_validate(
+        analysis.result
+    )
+
+    return JobRequirementsResponse(
+        job_id=job.id,
+        title=job.title,
+        requirements=build_requirements(extraction),
+    )
