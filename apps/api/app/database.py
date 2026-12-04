@@ -30,6 +30,7 @@ async def create_db_and_tables() -> None:
     from app.models.job_analysis import JobAnalysis  # noqa: F401
     from app.models.document_chunk import DocumentChunk  # noqa: F401
     from app.models.chunk_embedding import ChunkEmbedding  # noqa: F401
+    from app.models.match_report import MatchReport  # noqa: F401
 
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)

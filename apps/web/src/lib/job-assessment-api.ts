@@ -62,6 +62,16 @@ export async function assessJobRequirement(
     );
   }
 
+  return validateAssessment(body, jobId, documentId, requirementId);
+}
+
+// 单条判断和持久化报告共用校验，避免展示属于其他岗位或资料的结果。
+export function validateAssessment(
+  body: unknown,
+  jobId: string,
+  documentId: string,
+  requirementId: string,
+): RequirementAssessment {
   if (typeof body !== "object" || body === null) {
     throw new Error("分析结果格式不正确，请重试。");
   }

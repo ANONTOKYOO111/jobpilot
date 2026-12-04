@@ -16,8 +16,9 @@ import {
 } from "@/lib/job-assessment-api";
 import { AssessmentDocumentPicker } from "./assessment-document-picker";
 import { LoadingState, RequestError } from "./request-state";
+import { MatchReportLauncher } from "./match-report-launcher";
 
-const STATUS_LABELS: Record<
+export const STATUS_LABELS: Record<
   AssessmentStatus,
   { label: string; style: string }
 > = {
@@ -95,6 +96,8 @@ function AssessmentForm({
     useState<DocumentSummary | null>(null);
   const [requirementId, setRequirementId] = useState(requirements[0].id);
   const [loading, setLoading] = useState(false);
+  const [creatingReport, setCreatingReport] = useState(false);
+  const busy = loading || creatingReport;
   const [error, setError] = useState("");
   const [result, setResult] = useState<{
     assessment: RequirementAssessment;
@@ -105,7 +108,13 @@ function AssessmentForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (request.current || !selectedDocument || !requirementId) return;
+    if (
+      request.current ||
+      creatingReport ||
+      !selectedDocument ||
+      !requirementId
+    )
+      return;
     const controller = new AbortController();
     request.current = controller;
     setLoading(true);
@@ -141,13 +150,19 @@ function AssessmentForm({
     <div className="mt-5 space-y-5">
       <AssessmentDocumentPicker
         selected={selectedDocument}
-        disabled={loading}
+        disabled={busy}
         onSelect={(document) => {
           // 资料改变后清除旧结论，避免把 A 资料的分析误认为属于 B 资料。
           setSelectedDocument(document);
           setResult(null);
           setError("");
         }}
+      />
+      <MatchReportLauncher
+        jobId={jobId}
+        document={selectedDocument}
+        disabled={loading}
+        onCreatingChange={setCreatingReport}
       />
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -159,7 +174,7 @@ function AssessmentForm({
           </label>
           <button
             type="button"
-            disabled={loading}
+            disabled={busy}
             onClick={refreshRequirements}
             className="text-xs text-[#69707a] hover:text-[#17191c] disabled:opacity-40"
           >
@@ -169,7 +184,7 @@ function AssessmentForm({
         <select
           id="assessment-requirement"
           value={requirementId}
-          disabled={loading}
+          disabled={busy}
           onChange={(event) => {
             setRequirementId(event.target.value);
             setResult(null);
@@ -202,7 +217,7 @@ function AssessmentForm({
         </p>
         <button
           type="submit"
-          disabled={loading || !selectedDocument}
+          disabled={busy || !selectedDocument}
           className="inline-flex items-center gap-2 rounded-md bg-[#17191c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#30343a] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {loading && (
@@ -245,7 +260,7 @@ function AssessmentForm({
   );
 }
 
-function AssessmentResult({
+export function AssessmentResult({
   result,
   filename,
 }: {

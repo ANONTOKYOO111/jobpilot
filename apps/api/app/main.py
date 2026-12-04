@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.match_reports import router as match_reports_router
 from app.api.job_evidence import router as job_evidence_router
 from app.api.documents import router as documents_router
 from app.api.job_analyses import router as job_analyses_router
@@ -37,6 +38,8 @@ app.include_router(job_analyses_router)
 app.include_router(documents_router)
 app.include_router(job_evidence_router)
 app.include_router(retrieval_router)
+app.include_router(match_reports_router)
+
 
 @app.get("/health")
 async def health_check() -> dict[str, str]:
