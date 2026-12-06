@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import {
   assessReportItem,
@@ -14,7 +14,10 @@ type ReportState =
   | { status: "error"; message: string }
   | { status: "ready"; report: MatchReport };
 
-export function useMatchReport(reportId: string) {
+export function useMatchReport(
+  reportId: string,
+  operationLockRef: RefObject<symbol | null>,
+) {
   const [state, setState] = useState<ReportState>({ status: "loading" });
   const [busy, setBusy] = useState(false);
   const [currentId, setCurrentId] = useState<string | null>(null);
@@ -47,7 +50,9 @@ export function useMatchReport(reportId: string) {
   }, [reportId]);
 
   async function refresh() {
-    if (request.current) return;
+    if (request.current || operationLockRef.current) return;
+    const token = Symbol("report-refresh");
+    operationLockRef.current = token;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
@@ -64,11 +69,16 @@ export function useMatchReport(reportId: string) {
     } finally {
       if (!controller.signal.aborted) setBusy(false);
       if (request.current === controller) request.current = null;
+      if (operationLockRef.current === token) operationLockRef.current = null;
     }
   }
 
   async function analyze(requirementId?: string) {
-    if (request.current || state.status !== "ready") return;
+    if (request.current || operationLockRef.current || state.status !== "ready")
+      return;
+    // 与快照关联共用同步锁，避免同一轮点击在 React 更新按钮前同时启动两种操作。
+    const token = Symbol("report-analysis");
+    operationLockRef.current = token;
     const controller = new AbortController();
     request.current = controller;
     pauseAfterCurrent.current = false;
@@ -128,6 +138,7 @@ export function useMatchReport(reportId: string) {
         setPausing(false);
       }
       if (request.current === controller) request.current = null;
+      if (operationLockRef.current === token) operationLockRef.current = null;
     }
   }
 

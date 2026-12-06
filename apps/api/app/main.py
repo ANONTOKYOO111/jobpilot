@@ -12,6 +12,11 @@ from app.api.jobs import router as jobs_router
 from app.database import create_db_and_tables, engine
 from app.api.retrieval import router as retrieval_router
 from app.api.github_evidence import router as github_evidence_router
+from app.api.github_snapshot import router as github_snapshot_router
+from app.api.report_github_snapshot import router as report_github_snapshot_router
+from app.api.github_review import router as github_review_router
+
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -41,7 +46,9 @@ app.include_router(job_evidence_router)
 app.include_router(retrieval_router)
 app.include_router(match_reports_router)
 app.include_router(github_evidence_router)
-
+app.include_router(github_snapshot_router)
+app.include_router(report_github_snapshot_router)
+app.include_router(github_review_router)
 
 @app.get("/health")
 async def health_check() -> dict[str, str]:

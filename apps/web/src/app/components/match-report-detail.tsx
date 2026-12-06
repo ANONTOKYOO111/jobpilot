@@ -3,13 +3,17 @@
 import { ArrowLeft, Copy, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useMatchReport } from "@/hooks/use-match-report";
+import { useGitHubReviews } from "@/hooks/use-github-reviews";
+import { useReportGitHubSnapshot } from "@/hooks/use-report-github-snapshot";
 import { formatJobDate } from "@/lib/jobs-api";
 import { UUID_PATTERN, type MatchReport } from "@/lib/match-reports-api";
 import { AssessmentResult, STATUS_LABELS } from "./job-assessment";
 import { LoadingState, RequestError } from "./request-state";
+import { ReportGitHubSnapshotPanel } from "./report-github-snapshot";
+import { GitHubReviewPanel } from "./github-review-panel";
 
 export function MatchReportDetail() {
   const { id } = useParams<{ id: string }>();
@@ -20,7 +24,25 @@ export function MatchReportDetail() {
 }
 
 function ReportContent({ reportId }: { reportId: string }) {
-  const report = useMatchReport(reportId);
+  const operationLockRef = useRef<symbol | null>(null);
+  const report = useMatchReport(reportId, operationLockRef);
+  const [snapshotBusy, setSnapshotBusy] = useState(false);
+  const attachment = useReportGitHubSnapshot(
+    reportId,
+    operationLockRef,
+    setSnapshotBusy,
+  );
+  const reviews = useGitHubReviews(
+    report.state.status === "ready" && attachment.state.status === "ready"
+      ? {
+          reportId,
+          requirements: report.state.report.requirements,
+          snapshot: attachment.state.data.snapshot,
+        }
+      : null,
+    operationLockRef,
+  );
+  const actionBusy = report.busy || snapshotBusy || reviews.busy;
   const [copyMessage, setCopyMessage] = useState("");
 
   async function copyLink() {
@@ -131,7 +153,7 @@ function ReportContent({ reportId }: { reportId: string }) {
             <button
               type="button"
               onClick={() => void report.analyze()}
-              disabled={report.busy || data.status === "completed"}
+              disabled={actionBusy || data.status === "completed"}
               className="inline-flex items-center gap-2 rounded-md bg-[#17191c] px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               {report.busy && (
@@ -159,7 +181,7 @@ function ReportContent({ reportId }: { reportId: string }) {
             <button
               type="button"
               onClick={() => void report.refresh()}
-              disabled={report.busy}
+              disabled={actionBusy}
               className="rounded-md border border-[#cfd4da] bg-white px-3 py-2 text-sm disabled:opacity-50"
             >
               刷新保存进度
@@ -195,14 +217,43 @@ function ReportContent({ reportId }: { reportId: string }) {
             </div>
           )}
           <p className="mt-3 text-xs leading-5 text-[#69707a]">
+            此进度只统计文档匹配，GitHub 项目核对在下方单独统计。{" "}
             继续分析会逐条调用模型，已保存的要求会跳过。关闭页面会停止后续请求，当前一条可能仍在服务端保存；重新打开后先刷新进度即可。
           </p>
         </section>
 
+        <ReportGitHubSnapshotPanel
+          link={attachment}
+          editable={
+            data.status === "pending" &&
+            data.results.length === 0 &&
+            reviews.state.status === "ready" &&
+            reviews.state.items.length === 0 &&
+            !reviews.uncertain
+          }
+          disabled={report.busy || reviews.busy}
+          lockReason={
+            reviews.state.status !== "ready" || reviews.uncertain
+              ? "项目核对记录尚未确认，请在下方刷新核对记录后再调整关联。"
+              : undefined
+          }
+          onReportConflict={report.refresh}
+        />
+
+        <GitHubReviewPanel
+          reportId={reportId}
+          requirements={data.requirements}
+          attachment={
+            attachment.state.status === "ready" ? attachment.state.data : null
+          }
+          reviews={reviews}
+          disabled={report.busy || snapshotBusy}
+        />
+
         <ReportSummary report={data} />
 
         <section aria-label="报告逐条结果" className="p-5 sm:p-8">
-          <h2 className="mb-4 font-semibold">要求与证据</h2>
+          <h2 className="mb-4 font-semibold">文档匹配：要求与证据</h2>
           <p className="mb-5 text-xs leading-5 text-[#69707a]">
             判断依据为所选资料的描述，不验证经历真实性。证据不足不代表不具备能力；尚未分析的要求不计入任何判断类别。
           </p>
@@ -249,7 +300,7 @@ function ReportContent({ reportId }: { reportId: string }) {
                       </p>
                       <button
                         type="button"
-                        disabled={report.busy}
+                        disabled={actionBusy}
                         onClick={() => void report.analyze(requirement.id)}
                         className="rounded-md border border-[#cfd4da] px-3 py-2 text-sm disabled:opacity-40"
                       >
@@ -273,9 +324,9 @@ function ReportSummary({ report }: { report: MatchReport }) {
       aria-label="已保存结果汇总"
       className="border-b border-[#e6e9ed] p-5 sm:p-8"
     >
-      <h2 className="font-semibold">已保存结果汇总</h2>
+      <h2 className="font-semibold">文档匹配结果汇总</h2>
       <p className="mt-2 text-xs text-[#69707a]">
-        以下按核心条件和加分条件分别计数，未分析项单独显示。
+        以下仅统计上传文档的匹配判断，按核心条件和加分条件分别计数，未分析项单独显示。
       </p>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         {(["core", "bonus"] as const).map((category) => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { ExternalLink, FolderGit2, LoaderCircle, Plug } from "lucide-react";
+import Link from "next/link";
 import {
   useEffect,
   useRef,
@@ -18,6 +19,10 @@ import {
   type GitHubTools,
 } from "@/lib/github-api";
 import { formatJobDate } from "@/lib/jobs-api";
+import {
+  saveGitHubSnapshot,
+  type GitHubSnapshotSaveResult,
+} from "@/lib/github-snapshots-api";
 
 function SourceLink({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -41,7 +46,8 @@ export function GitHubWorkspace() {
   const [data, setData] = useState<GitHubEvidence | null>(null);
   const [toolsError, setToolsError] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"tools" | "evidence" | null>(null);
+  const [saved, setSaved] = useState<GitHubSnapshotSaveResult | null>(null);
+  const [busy, setBusy] = useState<"tools" | "evidence" | "save" | null>(null);
   const [message, setMessage] = useState("");
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -49,6 +55,7 @@ export function GitHubWorkspace() {
   function clearResult() {
     // 修改目标仓库后立即清除旧资料，避免把 A 仓库的结果误认为属于 B 仓库。
     setData(null);
+    setSaved(null);
     setError("");
     setMessage("");
   }
@@ -76,6 +83,10 @@ export function GitHubWorkspace() {
 
   async function read(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    await load(false);
+  }
+
+  async function load(save: boolean) {
     if (request.current) return;
     const input = {
       owner: owner.trim(),
@@ -89,15 +100,28 @@ export function GitHubWorkspace() {
     }
     const controller = new AbortController();
     request.current = controller;
-    setBusy("evidence");
+    setBusy(save ? "save" : "evidence");
     setData(null);
+    setSaved(null);
     setError("");
     setMessage("");
     try {
-      const result = await fetchGitHubEvidence(input, controller.signal);
-      if (!controller.signal.aborted) setData(result);
+      if (save) {
+        const result = await saveGitHubSnapshot(input, controller.signal);
+        if (!controller.signal.aborted) {
+          setSaved(result);
+          setData(result.snapshot.evidence);
+        }
+      } else {
+        const result = await fetchGitHubEvidence(input, controller.signal);
+        if (!controller.signal.aborted) setData(result);
+      }
     } catch (caught) {
-      if (!controller.signal.aborted) setError(githubError(caught));
+      if (!controller.signal.aborted)
+        setError(
+          githubError(caught) +
+            (save ? " 可先查看快照历史确认保存情况，再决定是否重试。" : ""),
+        );
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -108,10 +132,15 @@ export function GitHubWorkspace() {
 
   function cancel() {
     // 取消本页等待，不声称客户端取消就会撤销服务端已经发出的 GitHub 请求。
+    const wasSaving = busy === "save";
     request.current?.abort();
     request.current = null;
     setBusy(null);
-    setMessage("已停止等待。服务端可能仍在结束当前读取，可稍后重试。");
+    setMessage(
+      wasSaving
+        ? "已停止等待，服务端可能仍在保存。请先查看快照历史确认结果。"
+        : "已停止等待。服务端可能仍在结束当前读取，可稍后重试。",
+    );
   }
 
   return (
@@ -125,6 +154,12 @@ export function GitHubWorkspace() {
         <p className="mt-3 text-sm leading-6 text-[#69707a]">
           读取公开仓库的项目说明和最近提交，查看可追溯的资料来源。
         </p>
+        <Link
+          href="/github/snapshots"
+          className="mt-4 inline-block text-sm font-semibold text-blue-700 hover:underline"
+        >
+          查看快照历史
+        </Link>
       </div>
 
       <section
@@ -242,9 +277,23 @@ export function GitHubWorkspace() {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <button
-              type="submit"
+              type="button"
+              onClick={() => void load(true)}
               disabled={busy !== null}
               className="inline-flex items-center gap-2 rounded-md bg-[#17191c] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              {busy === "save" && (
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="size-4 animate-spin"
+                />
+              )}
+              {busy === "save" ? "正在读取并保存…" : "读取并保存快照"}
+            </button>
+            <button
+              type="submit"
+              disabled={busy !== null}
+              className="inline-flex items-center gap-2 rounded-md border border-[#cfd4da] px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
             >
               {busy === "evidence" && (
                 <LoaderCircle
@@ -258,7 +307,7 @@ export function GitHubWorkspace() {
                   ? "重试读取"
                   : data
                     ? "重新读取资料"
-                    : "读取项目资料"}
+                    : "仅查看最新资料"}
             </button>
             {busy && (
               <button
@@ -271,15 +320,17 @@ export function GitHubWorkspace() {
             )}
           </div>
           <p className="text-xs leading-5 text-[#69707a]">
-            无需 Token。每次读取会访问
-            GitHub；结果暂不保存，刷新后需重新读取，也不会自动更新匹配报告。
+            每次读取都会访问
+            GitHub。保存会重新读取当前版本；相同内容复用已有快照，历史版本保持不变。「仅查看」的结果刷新后不保留。两种操作都不调用大模型或更新匹配报告。
           </p>
         </form>
         {busy && (
           <p role="status" className="mt-4 text-sm text-[#69707a]">
             {busy === "tools"
               ? "正在连接工具服务器，请稍候。"
-              : "正在读取仓库信息、README 和最近提交，请稍候。"}
+              : busy === "save"
+                ? "正在读取仓库信息、README 和最近提交，并保存资料快照。"
+                : "正在读取仓库信息、README 和最近提交，请稍候。"}
           </p>
         )}
         {error && (
@@ -297,12 +348,47 @@ export function GitHubWorkspace() {
         )}
       </section>
 
+      {saved && (
+        <section
+          aria-label="快照保存结果"
+          className="mt-5 rounded-lg border border-green-200 bg-green-50 p-5"
+        >
+          <p role="status" className="text-sm font-semibold text-[#16794a]">
+            {saved.reused
+              ? "内容未变，已复用已有快照。"
+              : "已保存新的资料快照。"}
+          </p>
+          <p className="mt-2 text-xs leading-6 text-[#4e555f]">
+            资料读取于 {formatJobDate(saved.snapshot.fetched_at)}；保存于{" "}
+            {formatJobDate(saved.snapshot.created_at)}。
+            {saved.reused ? "复用时保留原始读取与保存时间。" : ""}
+          </p>
+          <p className="mt-2 break-all text-xs text-[#69707a]">
+            快照编号：{saved.snapshot.id}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-4">
+            <Link
+              href={`/github/snapshots/${saved.snapshot.id}`}
+              className="text-sm font-semibold text-blue-700 hover:underline"
+            >
+              打开已保存快照
+            </Link>
+            <Link
+              href={`/github/snapshots?owner=${encodeURIComponent(saved.snapshot.owner)}&repo=${encodeURIComponent(saved.snapshot.repo)}`}
+              className="text-sm text-blue-700 hover:underline"
+            >
+              查看此仓库的快照历史
+            </Link>
+          </div>
+        </section>
+      )}
+
       {data && <GitHubResults data={data} />}
     </>
   );
 }
 
-function GitHubResults({ data }: { data: GitHubEvidence }) {
+export function GitHubResults({ data }: { data: GitHubEvidence }) {
   return (
     <section aria-label="GitHub 读取结果" className="mt-6 space-y-5">
       <div className="rounded-lg border border-[#dfe3e8] bg-white p-5 sm:p-6">

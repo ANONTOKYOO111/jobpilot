@@ -103,7 +103,7 @@ function githubUrl(value: unknown, owner: string, repo: string): boolean {
   }
 }
 
-async function request(
+export async function githubRequest(
   path: string,
   signal: AbortSignal,
   input?: GitHubRequest,
@@ -136,7 +136,7 @@ async function request(
 export async function discoverGitHubTools(
   signal: AbortSignal,
 ): Promise<GitHubTools> {
-  const body = await request("tools", signal);
+  const body = await githubRequest("tools", signal);
   if (
     !object(body) ||
     body.transport !== "stdio" ||
@@ -163,7 +163,15 @@ export async function fetchGitHubEvidence(
 ): Promise<GitHubEvidence> {
   const inputError = repositoryInputError(input);
   if (inputError) throw new Error(inputError);
-  const body = await request("evidence", signal, input);
+  const body = await githubRequest("evidence", signal, input);
+  return validateGitHubEvidence(body, input);
+}
+
+// 最新资料和历史快照共用校验，避免保存后绕过仓库身份与来源链接检查。
+export function validateGitHubEvidence(
+  body: unknown,
+  input: GitHubRequest,
+): GitHubEvidence {
   if (
     !object(body) ||
     typeof body.owner !== "string" ||
