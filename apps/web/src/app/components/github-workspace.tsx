@@ -160,6 +160,12 @@ export function GitHubWorkspace() {
         >
           查看快照历史
         </Link>
+        <Link
+          href="/github/agent"
+          className="ml-5 mt-4 inline-block text-sm font-semibold text-blue-700 hover:underline"
+        >
+          向 Agent 提问
+        </Link>
       </div>
 
       <section
