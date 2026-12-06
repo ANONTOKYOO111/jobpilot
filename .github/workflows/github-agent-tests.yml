@@ -37,7 +37,7 @@ jobs:
       - name: Install API dependencies
         run: python -m pip install -r requirements.txt
 
-      # 明确指定离线测试文件；数据库接口测试需另行配置数据库后再接入。
+      # 此任务只运行 Agent 离线测试；持久化测试在独立任务中使用数据库。
       # 测试内部模拟模型与 MCP，无需配置 API Key 或启动应用服务。
       - name: Run Agent offline tests
         run: python -m pytest tests/test_github_agent.py -q --junitxml=test-results/github-agent.xml
@@ -49,5 +49,66 @@ jobs:
           name: github-agent-test-results
           # uses 步骤不受 defaults.run.working-directory 影响。
           path: apps/api/test-results/github-agent.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  persistence-tests:
+    name: Report and snapshot database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/api
+    env:
+      # 仅用于本次 CI 的临时数据库，不连接开发数据库，也无需仓库 Secrets。
+      DATABASE_URL: postgresql+asyncpg://jobpilot:jobpilot_ci_password@localhost:5432/jobpilot_test
+      TEST_DATABASE_URL: postgresql+asyncpg://jobpilot:jobpilot_ci_password@localhost:5432/jobpilot_test
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: jobpilot
+          POSTGRES_PASSWORD: jobpilot_ci_password
+          POSTGRES_DB: jobpilot_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U jobpilot -d jobpilot_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: apps/api/requirements.txt
+
+      - name: Install API dependencies
+        run: python -m pip install -r requirements.txt
+
+      # 新数据库还没有 vector 扩展；使用仓库已有的初始化 SQL。
+      # ON_ERROR_STOP 让 SQL 初始化失败时立刻终止检查。
+      - name: Initialize pgvector
+        run: >-
+          docker exec --interactive "${{ job.services.postgres.id }}"
+          psql -U jobpilot -d jobpilot_test --set ON_ERROR_STOP=1
+          < ../../infra/postgres/init.sql
+
+      - name: Run report and snapshot database tests
+        run: python -m pytest tests/test_report_persistence.py -q --junitxml=test-results/report-persistence.xml
+
+      - name: Upload database test report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-persistence-test-results
+          path: apps/api/test-results/report-persistence.xml
           if-no-files-found: ignore
           retention-days: 7

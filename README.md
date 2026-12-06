@@ -158,9 +158,25 @@ cd apps/api
 & .\.venv\Scripts\python.exe -m pytest tests/test_github_agent.py -q
 ```
 
-GitHub Actions 工作流 [GitHub Agent tests](.github/workflows/github-agent-tests.yml) 会在推送、PR 和手动触发时，使用 Ubuntu + Python 3.14 安装 `apps/api/requirements.txt` 并运行该文件。无需配置模型密钥或数据库。到仓库的 **Actions → GitHub Agent tests** 查看检查结果；pytest 生成的 XML 报告会作为 `github-agent-test-results` 附件保留 7 天。
+报告与快照持久化另有 16 项数据库集成测试，覆盖读取续跑、失败回滚、要求快照、快照去重、关联冻结和行锁。每个用例创建随机 schema，表和测试记录只写入该区域，结束后清理；向量使用合成值，查询和事务使用真实 PostgreSQL。打开 Docker Desktop、启动数据库后运行：
 
-这项 CI 只运行 Agent 离线回归测试，不代表全部后端测试或真实模型回答质量已经验证。运行全部后端测试前需要数据库；部分接口测试会创建测试记录并按测试 ID 清理：
+```powershell
+# 从仓库根目录启动数据库，再进入后端目录
+docker compose up -d
+cd apps/api
+& .\.venv\Scripts\python.exe -m pytest tests/test_report_persistence.py -q
+```
+
+默认读取 `.env` 的 `DATABASE_URL`，也可通过 `TEST_DATABASE_URL` 指定独立的 PostgreSQL 测试库；库需已启用 pgvector，账号需有创建 schema 的权限。测试中的 Embedding、模型和 GitHub 读取都使用模拟，不需要 API Key。
+
+GitHub Actions 工作流 [GitHub Agent tests](.github/workflows/github-agent-tests.yml) 会在推送、PR 和手动触发时，使用 Ubuntu + Python 3.14 安装 `apps/api/requirements.txt`，并行运行两个任务：
+
+- **Agent offline regression tests**：48 项 Agent 离线测试，无需数据库。
+- **Report and snapshot database tests**：16 项持久化测试，启动独立的 PostgreSQL 16 + pgvector 服务，先执行 `infra/postgres/init.sql` 再运行测试。
+
+CI 无需配置模型密钥或数据库 Secrets。到仓库的 **Actions → GitHub Agent tests** 查看两个任务；XML 报告分别以 `github-agent-test-results` 和 `report-persistence-test-results` 附件保留 7 天。
+
+这项 CI 目前明确运行上述两个测试文件，不代表全部后端测试、真实模型回答质量或真实 GitHub MCP 连接已经验证。运行全部后端测试前需要数据库；其他部分接口测试会创建测试记录并按测试 ID 清理：
 
 ```powershell
 # 从仓库根目录进入后端目录
@@ -194,7 +210,7 @@ compose.yaml             本地 PostgreSQL 服务
 
 ## 后续完善
 
-后续可为报告恢复和快照持久化约束补充回归测试，并配置数据库测试任务，完善演示案例与评估记录。当前 Agent 没有读取代码差异、执行仓库代码或验证候选人个人贡献的能力。
+后续可补充更多接口与前端回归测试，完善真实服务的演示案例和评估记录。当前 Agent 没有读取代码差异、执行仓库代码或验证候选人个人贡献的能力。
 
 ## License
 
