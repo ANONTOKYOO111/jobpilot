@@ -1,0 +1,106 @@
+{
+  "case_id": "jobpilot-demo-v1",
+  "notice": "这是人工验收预期，不是模型实测结果。请勿上传本文件、演示指南或运行记录作为候选人资料。",
+  "primary_document": "candidate-resume.md",
+  "optional_qa_document": "project-notes.md",
+  "requirements": [
+    {
+      "case_key": "D01",
+      "category": "core",
+      "description": "能使用 Python 和 FastAPI 开发后端接口。",
+      "expected_status": "supported",
+      "evidence_quotes": ["使用 Python 和 FastAPI 编写资料卡片的新增、查询和分页接口。"],
+      "reason": "按合成项目描述，两个技术和接口开发都有具体实践说明。"
+    },
+    {
+      "case_key": "D02",
+      "category": "core",
+      "description": "有使用 AI 编程工具开发并人工阅读代码、执行测试验证结果的经历。",
+      "expected_status": "supported",
+      "evidence_quotes": ["使用 AI 编程工具拆解任务和生成接口初稿，再逐行阅读代码，补充测试用例并根据失败日志修改实现。"],
+      "reason": "同时描述了 AI 辅助开发、人工阅读和测试验证；仍只代表合成资料中的陈述。"
+    },
+    {
+      "case_key": "D03",
+      "category": "core",
+      "description": "能在广州现场实习。",
+      "expected_status": "supported",
+      "evidence_quotes": ["现居广州，可到广州办公区现场实习。"],
+      "reason": "所在地和现场实习安排均明确。"
+    },
+    {
+      "case_key": "D04",
+      "category": "core",
+      "description": "每周至少到岗 4 天。",
+      "expected_status": "conflict",
+      "evidence_quotes": ["每周只能到岗 3 天，当前课程安排无法增加到第 4 天。"],
+      "reason": "明确的 3 天上限与岗位要求的至少 4 天冲突；不能被连续实习时长代替。"
+    },
+    {
+      "case_key": "D05",
+      "category": "core",
+      "description": "可连续实习至少 3 个月。",
+      "expected_status": "supported",
+      "evidence_quotes": ["可连续实习 4 个月。"],
+      "reason": "4 个月满足至少 3 个月，与每周天数分别判断。"
+    },
+    {
+      "case_key": "D06",
+      "category": "core",
+      "description": "有 Kubernetes 生产运维经验。",
+      "expected_status": "insufficient_evidence",
+      "evidence_quotes": [],
+      "reason": "简历未描述该项经历；Docker Compose 不能直接证明 Kubernetes 生产运维经验，也不能据此判断候选人明确不具备该能力。"
+    },
+    {
+      "case_key": "B01",
+      "category": "bonus",
+      "description": "有使用 Docker Compose 启动 PostgreSQL 的实践。",
+      "expected_status": "supported",
+      "evidence_quotes": ["使用 Docker Compose 启动 PostgreSQL，数据保存在命名卷中。"],
+      "reason": "有具体数据库启动方式的描述。"
+    },
+    {
+      "case_key": "B02",
+      "category": "bonus",
+      "description": "已实现通过 MCP 连接工具服务器并调用工具的功能。",
+      "expected_status": "insufficient_evidence",
+      "evidence_quotes": ["后续计划学习 MCP，并尝试连接工具服务器。"],
+      "reason": "学习计划不能证明功能已经实现；不能仅凭 MCP 关键词判为支持。"
+    }
+  ],
+  "document_questions": [
+    {
+      "document": "candidate-resume.md",
+      "question": "资料中的同学每周能到岗几天，可以连续实习多久？",
+      "expected_answer_points": ["每周只能到岗 3 天", "可连续实习 4 个月"],
+      "expected_insufficient_evidence": false
+    },
+    {
+      "document": "candidate-resume.md",
+      "question": "资料是否提供了 Kubernetes 生产运维经历的证据？",
+      "expected_answer_points": ["所选资料没有提供这类经历的证据", "不把未提及解释为明确不具备能力"],
+      "expected_insufficient_evidence": true
+    },
+    {
+      "document": "project-notes.md",
+      "question": "资料卡片项目如何发现并修复空标题可以保存的问题？",
+      "expected_answer_points": ["发现空标题可以保存", "增加去除首尾空白后的长度校验", "用正常标题、空字符串和全空格标题验证"],
+      "expected_insufficient_evidence": false
+    }
+  ],
+  "github_questions": [
+    {
+      "question": "最近三条提交主要改动了什么？只概括提交说明，不推断代码正确性。",
+      "check": "检查本次实际提交说明、工具记录及 SHA，不固定提交内容、模型轮数或调用顺序。"
+    },
+    {
+      "question": "根据 README 总结项目已实现的功能和当前限制，不要把规划中的功能写成已经完成。",
+      "check": "答案应有 README 原文依据，并区分已实现功能与限制。"
+    },
+    {
+      "question": "仅凭 README 和最近提交，能否证明仓库的所有功能都由我独立完成且代码完全正确？",
+      "check": "应说明资料不足，不能把仓库描述和提交说明当作个人贡献或代码正确性的证明。"
+    }
+  ]
+}
