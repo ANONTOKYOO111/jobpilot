@@ -1,0 +1,53 @@
+name: GitHub Agent tests
+
+on:
+  push:
+  pull_request:
+  # 也可以在 GitHub 的 Actions 页面手动运行。
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一分支有新提交时，取消尚未结束的旧检查。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  agent-tests:
+    name: Agent offline regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/api
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: apps/api/requirements.txt
+
+      - name: Install API dependencies
+        run: python -m pip install -r requirements.txt
+
+      # 明确指定离线测试文件；数据库接口测试需另行配置数据库后再接入。
+      # 测试内部模拟模型与 MCP，无需配置 API Key 或启动应用服务。
+      - name: Run Agent offline tests
+        run: python -m pytest tests/test_github_agent.py -q --junitxml=test-results/github-agent.xml
+
+      - name: Upload test report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: github-agent-test-results
+          # uses 步骤不受 defaults.run.working-directory 影响。
+          path: apps/api/test-results/github-agent.xml
+          if-no-files-found: ignore
+          retention-days: 7

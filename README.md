@@ -150,7 +150,17 @@ npm run dev
 
 ## 验证
 
-现有仓库后端测试主要覆盖岗位管理、JD 解析与文档上传/解析。运行接口测试前需要数据库；这些测试会创建测试记录并按测试 ID 清理。
+现有仓库后端测试覆盖岗位管理、JD 解析、文档上传/解析与 GitHub Agent 的部分行为。Agent 离线回归测试共 48 个用例，覆盖工具范围、缓存复用、引用纠正、轮数限制、总超时和错误状态；模型 HTTP 与 MCP 会话都使用内存模拟，可以独立运行：
+
+```powershell
+# 从仓库根目录进入后端目录
+cd apps/api
+& .\.venv\Scripts\python.exe -m pytest tests/test_github_agent.py -q
+```
+
+GitHub Actions 工作流 [GitHub Agent tests](.github/workflows/github-agent-tests.yml) 会在推送、PR 和手动触发时，使用 Ubuntu + Python 3.14 安装 `apps/api/requirements.txt` 并运行该文件。无需配置模型密钥或数据库。到仓库的 **Actions → GitHub Agent tests** 查看检查结果；pytest 生成的 XML 报告会作为 `github-agent-test-results` 附件保留 7 天。
+
+这项 CI 只运行 Agent 离线回归测试，不代表全部后端测试或真实模型回答质量已经验证。运行全部后端测试前需要数据库；部分接口测试会创建测试记录并按测试 ID 清理：
 
 ```powershell
 # 从仓库根目录进入后端目录
@@ -184,7 +194,7 @@ compose.yaml             本地 PostgreSQL 服务
 
 ## 后续完善
 
-后续可将 Agent 失败场景、报告恢复和快照持久化约束整理为仓库内可重复运行的回归测试，完善演示案例与评估记录。当前 Agent 没有读取代码差异、执行仓库代码或验证候选人个人贡献的能力。
+后续可为报告恢复和快照持久化约束补充回归测试，并配置数据库测试任务，完善演示案例与评估记录。当前 Agent 没有读取代码差异、执行仓库代码或验证候选人个人贡献的能力。
 
 ## License
 

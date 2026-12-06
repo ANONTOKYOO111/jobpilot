@@ -9,6 +9,7 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+apps/api/test-results/
 .ruff_cache/
 .coverage
 htmlcov/
