@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   assessReportItem,
   getMatchReport,
-  rememberReport,
   reportError,
   type MatchReport,
 } from "@/lib/match-reports-api";
@@ -32,7 +31,6 @@ export function useMatchReport(reportId: string) {
     getMatchReport(reportId, controller.signal)
       .then((report) => {
         if (controller.signal.aborted) return;
-        rememberReport(report);
         setState({ status: "ready", report });
       })
       .catch((caught: unknown) => {
@@ -58,7 +56,6 @@ export function useMatchReport(reportId: string) {
     try {
       const report = await getMatchReport(reportId, controller.signal);
       if (!controller.signal.aborted) {
-        rememberReport(report);
         setState({ status: "ready", report });
         setMessage("已读取服务端最新保存进度。");
       }
@@ -103,7 +100,6 @@ export function useMatchReport(reportId: string) {
         setState({ status: "ready", report: latest });
       }
       if (!controller.signal.aborted) {
-        rememberReport(latest);
         setMessage(
           latest.status === "completed"
             ? "全部要求已分析并保存。"

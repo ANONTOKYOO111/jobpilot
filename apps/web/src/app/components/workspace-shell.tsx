@@ -7,7 +7,7 @@ export function WorkspaceShell({
   active,
   children,
 }: {
-  active: "new" | "jobs" | "documents";
+  active: "new" | "jobs" | "documents" | "reports" | "github";
   children: ReactNode;
 }) {
   return (
@@ -28,11 +28,13 @@ export function WorkspaceShell({
               </span>
             </span>
           </Link>
-          <nav aria-label="主导航" className="flex gap-1 text-sm">
+          <nav aria-label="主导航" className="flex flex-wrap gap-1 text-sm">
             {[
               { href: "/jobs", label: "岗位库", key: "jobs" },
               { href: "/", label: "录入岗位", key: "new" },
               { href: "/documents", label: "资料库", key: "documents" },
+              { href: "/reports", label: "报告历史", key: "reports" },
+              { href: "/github", label: "GitHub 资料", key: "github" },
             ].map((item) => (
               <Link
                 key={item.key}

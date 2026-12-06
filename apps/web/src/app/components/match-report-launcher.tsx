@@ -2,25 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type FormEvent,
-} from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { DocumentSummary } from "@/lib/documents-api";
-import { formatJobDate } from "@/lib/jobs-api";
 import {
   createMatchReport,
-  readReportLinks,
-  rememberReport,
-  reportLinksSnapshot,
-  subscribeReportLinks,
   reportError,
   UUID_PATTERN,
-  type ReportLink,
+  type MatchReport,
 } from "@/lib/match-reports-api";
 
 export function MatchReportLauncher({
@@ -37,16 +26,8 @@ export function MatchReportLauncher({
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
   const router = useRouter();
-  const snapshot = useSyncExternalStore(
-    subscribeReportLinks,
-    reportLinksSnapshot,
-    () => "[]",
-  );
-  const links = readReportLinks(snapshot).filter(
-    (item) => item.job_id === jobId,
-  );
   const [openId, setOpenId] = useState("");
-  const [created, setCreated] = useState<ReportLink | null>(null);
+  const [created, setCreated] = useState<MatchReport | null>(null);
   const request = useRef<AbortController | null>(null);
   useEffect(() => {
     return () => request.current?.abort();
@@ -66,14 +47,7 @@ export function MatchReportLauncher({
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      rememberReport(report);
-      const link = {
-        id: report.id,
-        job_id: report.job_id,
-        document_name: report.document_name,
-        created_at: report.created_at,
-      };
-      setCreated(link);
+      setCreated(report);
     } catch (caught) {
       if (!controller.signal.aborted)
         setError(
@@ -133,23 +107,17 @@ export function MatchReportLauncher({
           {error}
         </p>
       )}
-      {links.length > 0 && (
-        <div className="mt-4 border-t border-[#dfe3e8] pt-3">
-          <p className="text-xs text-[#69707a]">本浏览器最近访问的报告</p>
-          <ul className="mt-2 space-y-2">
-            {links.slice(0, 5).map((item) => (
-              <li key={item.id}>
-                <Link
-                  href={`/reports/${item.id}`}
-                  className="break-words text-sm text-blue-700 hover:underline"
-                >
-                  {item.document_name} · {formatJobDate(item.created_at)}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <div className="mt-4 border-t border-[#dfe3e8] pt-3">
+        <Link
+          href={`/reports?job_id=${encodeURIComponent(jobId)}`}
+          className="text-sm text-blue-700 hover:underline"
+        >
+          查看此岗位的历史报告
+        </Link>
+        <p className="mt-1 text-xs leading-5 text-[#69707a]">
+          已保存的报告可从历史列表重新打开，也可在下方填写报告编号。
+        </p>
+      </div>
       <form
         onSubmit={openExisting}
         className="mt-4 flex flex-wrap items-end gap-2"

@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.retrieval import search_document
@@ -26,6 +26,8 @@ from app.models.match_report import MatchReport
 from app.schemas.match_report import (
     MatchReportCreate,
     MatchReportRead,
+    MatchReportSummary,
+    MatchReportListResponse,
 )
 
 
@@ -38,6 +40,72 @@ SessionDependency = Annotated[
     AsyncSession,
     Depends(get_session),
 ]
+
+@router.get("", response_model=MatchReportListResponse)
+async def list_match_reports(
+    session: SessionDependency,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    job_id: uuid.UUID | None = None,
+) -> MatchReportListResponse:
+    # 总数与分页数据使用相同筛选条件。
+    count_statement = (
+        select(func.count())
+        .select_from(MatchReport)
+    )
+
+    # 只读取列表需要的字段。
+    # 在数据库中计算数组长度，避免传输完整要求和分析结果。
+    statement = select(
+        MatchReport.id,
+        MatchReport.job_id,
+        MatchReport.document_id,
+        MatchReport.job_title,
+        MatchReport.document_name,
+        MatchReport.status,
+        func.jsonb_array_length(
+            MatchReport.requirements
+        ).label("total_requirements"),
+        func.jsonb_array_length(
+            MatchReport.results
+        ).label("completed_requirements"),
+        MatchReport.created_at,
+    )
+
+    # 不传 job_id 时查看全部报告；传入时只查看该岗位的报告。
+    if job_id is not None:
+        condition = MatchReport.job_id == job_id
+        count_statement = count_statement.where(condition)
+        statement = statement.where(condition)
+
+    total = await session.scalar(count_statement)
+
+    # 时间相同时用 ID 再排序，让分页顺序保持稳定。
+    statement = (
+        statement
+        .order_by(
+            MatchReport.created_at.desc(),
+            MatchReport.id.desc(),
+        )
+        .offset(offset)
+        .limit(limit)
+    )
+
+    result = await session.execute(statement)
+
+    return MatchReportListResponse(
+        items=[
+            MatchReportSummary.model_validate(row)
+            for row in result.mappings().all()
+        ],
+        total=total or 0,
+        offset=offset,
+        limit=limit,
+    )
+
+
+
+
 
 
 @router.post(

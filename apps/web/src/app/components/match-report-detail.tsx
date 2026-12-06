@@ -65,6 +65,12 @@ function ReportContent({ reportId }: { reportId: string }) {
   return (
     <>
       <Link
+        href={`/reports?job_id=${encodeURIComponent(data.job_id)}`}
+        className="mb-4 block text-sm text-blue-700 hover:underline"
+      >
+        查看此岗位的历史报告
+      </Link>
+      <Link
         href={`/jobs/${data.job_id}`}
         className="mb-6 inline-flex items-center gap-2 text-sm text-[#69707a] hover:text-[#17191c]"
       >
