@@ -61,9 +61,17 @@
 
 后端执行边界：最多 5 轮模型交互，每轮最多 3 个工具调用，最多读取 3 种允许的工具；同工具同参数复用，不同参数重复读取拒绝；最终轮或三种工具均已读取后禁止继续选择工具。引用纠正至多一次，仍受总轮数和超时约束。达到限制未产生有效答案时应返回错误，不伪装成功。
 
+## LangChain / LangGraph 迁移验收
+
+1. 按 [Agent 架构](langchain-agent.md) 核对模型接口、消息、StructuredTool、StateGraph 三个节点和条件边的具体职责。
+2. `tests/test_github_agent.py` 应为 62 项，包含真实图节点流转、纠正分支与请求状态隔离；框架真实执行，外部模型和 MCP 会话通过模拟控制。
+3. 与 16 项数据库测试合跑应为 `78 passed`。两组测试文件名保持原样，CI 仍按现有任务运行。
+4. 用页面重新运行最近提交和 README 问题，核对工具、参数、来源 SHA 及引文；真实模型的兼容性与语义结果需单独记录。
+5. 图状态仅在本次请求内保存；文档 RAG 仍由原有 Python 与 pgvector 流程实现。
+
 ## 自动测试与 CI
 
-1. 本地进入 `apps/api`，运行 `python -m pytest tests/test_github_agent.py -q`，当前预期为 `48 passed`。这组测试通过内存模拟调用外部依赖，不需要数据库、模型密钥或启动前后端。
+1. 本地进入 `apps/api`，运行 `python -m pytest tests/test_github_agent.py -q`，当前预期为 `62 passed`。这组测试通过内存模拟调用外部依赖，不需要数据库、模型密钥或启动前后端。
 2. 本地启动数据库后，进入 `apps/api` 运行 `python -m pytest tests/test_report_persistence.py -q`，当前预期为 `16 passed`。每个用例创建并清理随机 schema，使用实际事务、向量查询和行锁；只模拟外部服务。该组测试不会启动应用的数据库初始化生命周期，也不在公共表里插入测试记录。重新构造应用和客户端验证跨请求读取，不等同于实际重启整个后端进程。
 3. 推送测试文件及 `.github/workflows/github-agent-tests.yml` 后，在 GitHub 仓库的 **Actions → GitHub Agent tests** 中打开对应运行；核对提交 SHA，确认 **Agent offline regression tests** 与 **Report and snapshot database tests** 两个任务均成功。数据库任务会自动启动 PostgreSQL + pgvector 服务并初始化扩展。
 4. 在运行详情的 Artifacts 区域分别下载 `github-agent-test-results` 和 `report-persistence-test-results`，查看 pytest 的 XML 结果。若服务启动、依赖安装或初始化阶段失败，测试可能尚未执行，也可能不会生成附件；先检查失败步骤的日志。

@@ -17,6 +17,7 @@ from fastapi import FastAPI
 import httpx
 from pydantic import SecretStr, ValidationError
 import pytest
+from langchain_core.callbacks import BaseCallbackHandler
 
 from app.api import github_agent as agent_api
 from app.schemas.github_agent import GitHubAgentRequest
@@ -122,7 +123,7 @@ def tool_call(name="get_readme", call_id="call_1", arguments=None):
 def tool_turn(*calls):
     return {"choices": [{
         "finish_reason": "tool_calls",
-        "message": {"content": None, "tool_calls": list(calls)},
+        "message": {"role": "assistant", "content": None, "tool_calls": list(calls)},
     }]}
 
 
@@ -136,7 +137,7 @@ def final_turn(*, quote=README_QUOTE, source_index=1, insufficient=False):
     }
     return {"choices": [{
         "finish_reason": "stop",
-        "message": {"content": json.dumps(body, ensure_ascii=False)},
+        "message": {"role": "assistant", "content": json.dumps(body, ensure_ascii=False)},
     }]}
 
 
@@ -178,7 +179,7 @@ class AgentHarness:
         with (
             patch.object(service, "get_settings", return_value=self.settings),
             patch.object(service, "run_with_session", with_session),
-            patch.object(service.httpx, "AsyncClient", side_effect=fake_client),
+            patch.object(service, "create_http_client", side_effect=fake_client),
         ):
             return await service.run_github_agent(self.payload)
 
@@ -456,3 +457,108 @@ def test_route_preserves_service_error_status_without_database(status):
     assert response.status_code == status
     assert response.json() == {"detail": "合成服务错误"}
     mock_run.assert_awaited_once()
+
+
+class NodeRecorder(BaseCallbackHandler):
+    """用真实图的回调记录访问节点，确认条件边确实承担执行流程。"""
+
+    def __init__(self):
+        self.nodes = []
+
+    def on_chain_start(self, serialized, inputs, *, run_id, **kwargs):
+        name = kwargs.get("name")
+        if name in {"call_model", "execute_tools", "validate_final"}:
+            self.nodes.append(name)
+
+
+@pytest.mark.parametrize("correct", [False, True])
+def test_real_graph_traverses_tools_and_optional_correction_branch(harness, correct):
+    recorder = NodeRecorder()
+    original = service.build_agent_graph
+
+    def tracked_graph(*args, **kwargs):
+        return original(*args, **kwargs).with_config(callbacks=[recorder])
+
+    replies = [tool_turn(tool_call())]
+    if correct:
+        replies.append(final_turn(source_index=99))
+    replies.append(final_turn())
+    with patch.object(service, "build_agent_graph", side_effect=tracked_graph):
+        result = harness.run(replies)
+    expected = ["call_model", "execute_tools", "call_model", "validate_final"]
+    if correct:
+        expected += ["call_model", "validate_final"]
+    assert recorder.nodes == expected
+    assert result.model_rounds == (3 if correct else 2)
+
+
+def test_langchain_uses_configured_model_and_preserves_wire_settings(harness):
+    harness.run([tool_turn(tool_call()), final_turn()])
+    request = harness.requests[0]
+    assert request["model"] == "offline-test-model"
+    assert request["temperature"] == 0
+    assert request["thinking"] == {"type": "disabled"}
+    assert request["response_format"] == {"type": "json_object"}
+    assert {item["function"]["name"] for item in request["tools"]} == set(ALLOWED_TOOLS)
+
+
+def test_structured_tool_actually_invokes_discovered_mcp_tool(harness):
+    async def run():
+        definitions = (await service.discover_tools(harness.session)).tools
+        definition = next(item for item in definitions if item.name == "get_readme")
+        tool = service.mcp_as_tool(harness.session, definition)
+        return await tool.ainvoke({"owner": "owner", "repo": "repo"})
+
+    body = asyncio.run(run())
+    assert body["text"] == README_TEXT
+    assert harness.session.calls == [("get_readme", {"owner": "owner", "repo": "repo"})]
+
+
+def test_two_requests_do_not_share_tool_cache_or_trace_state():
+    first, second = AgentHarness(), AgentHarness()
+    a = first.run([tool_turn(tool_call()), final_turn()])
+    b = second.run([tool_turn(tool_call()), final_turn()])
+    assert len(first.session.calls) == len(second.session.calls) == 1
+    assert [trace.status for trace in a.tool_calls] == ["success"]
+    assert [trace.status for trace in b.tool_calls] == ["success"]
+    assert b.sources[0].source_index == 1
+
+
+@pytest.mark.parametrize("raw", ["not-json", "{", "null", "[]"])
+def test_invalid_tool_json_is_never_silently_ignored(harness, raw):
+    call = tool_call()
+    call["function"]["arguments"] = raw
+    with pytest.raises(service.GitHubMcpError):
+        harness.run([tool_turn(call)])
+    assert harness.session.calls == []
+
+
+def test_more_than_three_calls_in_one_round_are_rejected(harness):
+    calls = [tool_call(call_id=f"call_{index}") for index in range(4)]
+    with pytest.raises(service.GitHubMcpError):
+        harness.run([tool_turn(*calls)])
+    assert harness.session.calls == []
+
+
+@pytest.mark.parametrize("reason", ["length", "content_filter"])
+def test_truncated_or_filtered_reply_is_not_returned(harness, reason):
+    reply = final_turn(quote=None, insufficient=True)
+    reply["choices"][0]["finish_reason"] = reason
+    with pytest.raises(service.GitHubMcpError):
+        harness.run([reply])
+    assert len(harness.requests) == 1
+
+
+def test_failed_model_body_does_not_leak_into_public_error(harness):
+    with pytest.raises(service.GitHubMcpError) as caught:
+        harness.run([401])
+    assert str(caught.value) == "Agent 模型请求失败：HTTP 401"
+    assert "offline-test-key" not in str(caught.value)
+
+
+def test_valid_answer_can_finish_on_fifth_model_round(harness):
+    replies = [tool_turn(tool_call(call_id=f"call_{index}")) for index in range(4)]
+    result = harness.run([*replies, final_turn()])
+    assert result.model_rounds == 5
+    assert len(harness.session.calls) == 1
+    assert harness.requests[-1]["tool_choice"] == "none"

@@ -2,7 +2,7 @@
 
 基于 RAG 与 MCP 的求职分析工作台。录入岗位要求，上传简历或项目资料，查看逐条匹配判断及其原文依据；也可以读取 GitHub 公开项目，保存资料快照，并对照岗位要求核对仓库描述。
 
-项目当前可在本地运行。GitHub 资料浏览支持固定读取流程，也提供由模型按问题选择只读工具的有限 Agent 循环。
+项目当前可在本地运行。GitHub 资料浏览支持固定读取流程，也提供基于 LangChain 与 LangGraph、由模型按问题选择只读工具的有限 Agent 流程。
 
 ## 已实现功能
 
@@ -27,6 +27,7 @@
 - 数据库：PostgreSQL 16、pgvector，通过 Docker Compose 启动。
 - 生成模型：DeepSeek，通过兼容的聊天接口调用；模型名可配置。
 - Embedding：百炼 `text-embedding-v3`，当前向量维度固定为 1024。
+- Agent 框架：LangChain 模型接口、消息与 StructuredTool；LangGraph StateGraph、状态与条件边。
 - 工具协议：MCP Python SDK，本地 stdio Server，GitHub REST API。
 
 ```mermaid
@@ -44,7 +45,9 @@ flowchart LR
 
 GitHub 流程是「发现工具 → 读取公开资料 → 保存快照 → 关联报告 → 核对项目描述」。当前项目核对使用快照中的少量 README 与提交片段做关键词筛选，不使用文档向量检索，也不重新访问 GitHub。
 
-Agent 问答流程是「问题 → 模型选择工具 → MCP 读取 → 模型检查结果 → 回答或继续」。它读取当前公开仓库资料，暂不保存回答、工具记录或快照，也不改变匹配报告。
+Agent 问答通过 LangGraph 的三个节点与条件边组织「问题 → LangChain 模型选择工具 → StructuredTool 适配 MCP 读取 → 模型检查结果 → 回答校验或继续」。它读取当前公开仓库资料，暂不保存回答、工具记录或快照，也不改变匹配报告。
+
+详细框架分工、状态图和边界见 [LangChain / LangGraph Agent 架构](docs/langchain-agent.md)。本次状态仅在单次请求内保存，没有接入 Agent checkpointer、跨请求恢复或长期记忆；文档 RAG 仍使用原有 Python 与 pgvector 流程。
 
 ## 本地运行
 
@@ -152,7 +155,7 @@ npm run dev
 
 ## 验证
 
-现有仓库后端测试覆盖岗位管理、JD 解析、文档上传/解析与 GitHub Agent 的部分行为。Agent 离线回归测试共 48 个用例，覆盖工具范围、缓存复用、引用纠正、轮数限制、总超时和错误状态；模型 HTTP 与 MCP 会话都使用内存模拟，可以独立运行：
+现有仓库后端测试覆盖岗位管理、JD 解析、文档上传/解析与 GitHub Agent 的部分行为。Agent 离线回归测试共 62 个用例，覆盖工具范围、缓存复用、引用纠正、轮数限制、总超时，以及实际图分支、工具适配和请求状态隔离；模型 HTTP 与 MCP 会话都使用内存模拟，可以独立运行：
 
 ```powershell
 # 从仓库根目录进入后端目录
@@ -173,7 +176,7 @@ cd apps/api
 
 GitHub Actions 工作流 [GitHub Agent tests](.github/workflows/github-agent-tests.yml) 会在推送、PR 和手动触发时，使用 Ubuntu + Python 3.14 安装 `apps/api/requirements.txt`，并行运行两个任务：
 
-- **Agent offline regression tests**：48 项 Agent 离线测试，无需数据库。
+- **Agent offline regression tests**：62 项 Agent 离线测试，无需数据库。
 - **Report and snapshot database tests**：16 项持久化测试，启动独立的 PostgreSQL 16 + pgvector 服务，先执行 `infra/postgres/init.sql` 再运行测试。
 
 CI 无需配置模型密钥或数据库 Secrets。到仓库的 **Actions → GitHub Agent tests** 查看两个任务；XML 报告分别以 `github-agent-test-results` 和 `report-persistence-test-results` 附件保留 7 天。
